@@ -158,10 +158,14 @@ void do_shell(void) {
 
 #endif
 
+#ifndef USBLITER8_RP2350_SYS_KHZ
+#define USBLITER8_RP2350_SYS_KHZ 156000
+#endif
+
 int main(void) {
     // PIO USB needs sys_clk to be a multiple of 12 MHz
 #if PICO_RP2350
-    set_sys_clock_khz(156000, true);
+    set_sys_clock_khz(USBLITER8_RP2350_SYS_KHZ, true);
 #elif PICO_RP2040
     set_sys_clock_khz(120000, true);
 #else
