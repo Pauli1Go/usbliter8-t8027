@@ -4,6 +4,7 @@
 
 #if LED_NEOPIXEL
 
+#include "hardware/clocks.h"
 #include "pico/status_led.h"
 
 #if LED_RED_GREEN_SWAPPED
@@ -23,12 +24,29 @@
 
 extern void set_ws2812(uint32_t value);
 
+static uint32_t ws2812_clk_hz = 0;
+
+static void led_sync_clock(void) {
+    uint32_t cur_hz = clock_get_hz(clk_sys);
+    if (ws2812_clk_hz != cur_hz) {
+        status_led_deinit();
+        if (status_led_init()) {
+            ws2812_clk_hz = cur_hz;
+            sleep_us(100);
+        } else {
+            ws2812_clk_hz = 0;
+        }
+    }
+}
+
 void led_switch_color(uint32_t color) {
     set_ws2812(color);
 }
 
 void led_init(void) {
-    status_led_init();
+    if (status_led_init()) {
+        ws2812_clk_hz = clock_get_hz(clk_sys);
+    }
 }
 
 #elif LED_RGB_PWM
@@ -54,6 +72,9 @@ static struct {
     uint b_slice;
     uint b_chan;
 } pwm_ctx = { 0 };
+
+static inline void led_sync_clock(void) {
+}
 
 void led_switch_color(uint32_t color) {
     pwm_set_chan_level(pwm_ctx.r_slice, pwm_ctx.r_chan, (color >> 16) & 0xFF);
@@ -198,6 +219,7 @@ static struct {
 } led_ctx = { 0 };
 
 void led_set_color(uint32_t color) {
+    led_sync_clock();
     led_ctx.color = color;
     led_switch_color(color);
 }

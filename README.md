@@ -36,7 +36,7 @@ RP2040 can be theoretically used as well, but this is currently **NOT** very sta
 ### T8027 (A12X / A12Z) Notes
 
 - **RP2350 Overclocking (`264 MHz` -> `156 MHz`)**: Because T8027 runs on `PCORE0` with a very narrow (`~3.54 us`) USB task running window, the firmware defaults to booting RP2350 at `264 MHz` (`USBLITER8_RP2350_SYS_KHZ=264000`) for the first stream and then dynamically downclocks back to `156 MHz` (`T8027_POST_FIRST_STREAM_SYS_KHZ=156000`) while recalculating PIO-USB dividers.
-- **Known minor quirk**: On NeoPixel/WS2812 boards, the status LED PIO divider is initialized before the post-first-stream downclock, so LED colors may appear shifted after a T8027 run.
+- **WS2812 / NeoPixel clock resync**: `led.c` automatically detects the `clk_sys` change after the post-first-stream downclock and re-initializes the WS2812 PIO divider before updating the status LED color (fix added; on-device verification pending).
 - **Layout flag**: `T8027_RELAY_DFU_LAYOUT` defaults to `1` (DFU entered via [USB-PD VDM](https://leo3418.github.io/asahi-wiki-build/hwusb-pd/) such as `macvdmtool`; physical button-triggered DFU has not been directly tested yet. Pass `-DT8027_RELAY_DFU_LAYOUT=0` for the Fallback DFU layout entered when storage/LLB validation fails).
 - **Unresolved ACE / VDM issue**: See the warning at the top of this README regarding potential Apple USB-C controller (ACE) double-initialization issues after ROM re-entry affecting subsequent USB and `macvdmtool` VDM communication.
 
