@@ -44,6 +44,55 @@ void fatal_failure(void) {
 #endif
 }
 
+#if USBLITER8_RUN446_DEMOTE_CHECK
+int device_identify(uint16_t *cpid, bool *pwnd);
+
+static int run446_demote_req(bus_t *b, void *ctx) {
+    // DFU class OUT, bRequest 7 (CUSTOM_DEMOTE), no data stage.
+    uint8_t setup[8] = { 0x21, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+    *(int *)ctx = bus_control_xfer(b, setup, NULL, 0, false, 500);
+    return 0;
+}
+
+struct run447_rb { int rc; uint32_t w[8]; };
+
+static int run447_readback_req(bus_t *b, void *ctx) {
+    // DFU class IN, bRequest 10 (CUSTOM_READBACK), 32 bytes.
+    struct run447_rb *r = ctx;
+    uint8_t setup[8] = { 0xA1, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00 };
+    memset(r->w, 0, sizeof(r->w));
+    r->rc = bus_control_xfer(b, setup, (uint8_t *)r->w, 32, true, 500);
+    return 0;
+}
+
+static void run447_readback(const char *tag) {
+    struct run447_rb r = { .rc = 99 };
+    sleep_ms(200);
+    usb_bus_reset_open_ep0();
+    int ex = usb_bus_execute(run447_readback_req, &r, 1000 * 1000);
+    printf("RUN447_READBACK %s exec=%d rc=%d magic=0x%08lx cpfm=0x%08lx prod=0x%08lx secure=0x%08lx reg000=0x%08lx reg300=0x%08lx reg304=0x%08lx end=0x%08lx\n",
+           tag, ex, r.rc,
+           (unsigned long)r.w[0], (unsigned long)r.w[1], (unsigned long)r.w[2],
+           (unsigned long)r.w[3], (unsigned long)r.w[4], (unsigned long)r.w[5],
+           (unsigned long)r.w[6], (unsigned long)r.w[7]);
+}
+
+static void run446_demote_check(void) {
+    int rc = 99;
+    run447_readback("before");
+    sleep_ms(200);
+    usb_bus_reset_open_ep0();
+    int ex = usb_bus_execute(run446_demote_req, &rc, 1000 * 1000);
+    printf("RUN446_DEMOTE exec=%d control_rc=%d (0=ACK,-1=STALL/err,-2=timeout)\n", ex, rc);
+    run447_readback("after");
+    sleep_ms(200);
+    usb_bus_reset_open_ep0();
+    uint16_t cpid = 0; bool pwnd = false;
+    int id = device_identify(&cpid, &pwnd);
+    printf("RUN446_POST_IDENTIFY rc=%d cpid=0x%04x pwnd=%d\n", id, cpid, (int)pwnd);
+}
+#endif
+
 __attribute__((noreturn))
 void do_auto(void) {
     while (true) {
@@ -75,6 +124,10 @@ void do_auto(void) {
         /* it all went well then */
         break;
     }
+
+#if USBLITER8_RUN446_DEMOTE_CHECK
+    run446_demote_check();
+#endif
 
 #if WITH_AUTO_REBOOT
     printf("\nsuccess, rebooting in %d seconds\n", SUCCESS_REBOOT_DELAY_SEC);
@@ -172,6 +225,20 @@ int main(void) {
 #error What is this MCU even?
 #endif
 
+#if USBLITER8_WRAPPER_VBUS
+    // RUN444 wrapper adaptation (only hardware glue, no exploit change):
+    // GPIO8 PD_TX low (BC546 off, CC released), GPIO7 CC boost hi-Z,
+    // GPIO10 VBUS enable high (2N7000 -> 5 V to the iPad).
+    gpio_init(8);
+    gpio_set_dir(8, GPIO_OUT);
+    gpio_put(8, 0);
+    gpio_init(7);
+    gpio_set_dir(7, GPIO_IN);
+    gpio_init(10);
+    gpio_set_dir(10, GPIO_OUT);
+    gpio_put(10, 1);
+#endif
+
     led_init();
     led_set_state(LED_STATE_BOOTING);
 
@@ -185,6 +252,9 @@ int main(void) {
 
     printf("\n============ %s v%s ============\n", PICO_PROGRAM_NAME, PICO_PROGRAM_VERSION_STRING);
     printf("built for %s, PIO USB @ GP%d/%d (D+/D-)\n\n", BOARD_NAME, PIO_USB_DP_PIN_DEFAULT, PIO_USB_DP_PIN_DEFAULT + 1);
+    printf("RUN444 clk_sys=%lu Hz start_khz=%u wrapper_vbus=%d\n\n",
+           (unsigned long)clock_get_hz(clk_sys),
+           (unsigned)USBLITER8_RP2350_SYS_KHZ, (int)USBLITER8_WRAPPER_VBUS);
 
 #if PICO_RP2040
     printf("==========================================================\n");
