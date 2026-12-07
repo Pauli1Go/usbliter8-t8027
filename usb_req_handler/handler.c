@@ -26,7 +26,8 @@ enum {
     DFU_ABORT,
     CUSTOM_DEMOTE,
     CUSTOM_BOOT,
-    CUSTOM_PROBE
+    CUSTOM_PROBE,
+    CUSTOM_READBACK
 };
 
 #ifndef SUPPORT_CUSTOM_DEMOTE
@@ -107,6 +108,29 @@ int custom_handle_usb_req(struct usb_device_request *request, uint8_t **io_buffe
 
     } else if ((bmRequestType & USB_DIRECTION_MASK) == USB_DEVICE2HOST) {
         switch (bRequest) {
+#if defined(SUPPORT_CUSTOM_READBACK) && SUPPORT_CUSTOM_READBACK
+            case CUSTOM_READBACK: {
+                int  (*get_cpfm)(void)   = (void *)CHIPID_GET_CPFM;
+                int  (*get_prod)(void)   = (void *)CHIPID_GET_PRODUCTION;
+                int  (*get_secure)(void) = (void *)CHIPID_GET_SECURE;
+                void (*ep_queue)(uint32_t, void *, uint64_t, uint64_t) = (void *)USB_EP_QUEUE;
+                volatile uint32_t *reg = (volatile uint32_t *)CHIPID_REG_BASE;
+                uint32_t *buf = *(uint32_t **)DFU_IO_BUFFER_PTR;
+                uint32_t len = request->wLength < 32 ? request->wLength : 32;
+
+                buf[0] = READBACK_MAGIC;
+                buf[1] = (uint32_t)get_cpfm();
+                buf[2] = (uint32_t)get_prod();
+                buf[3] = (uint32_t)get_secure();
+                buf[4] = reg[0x000 / 4];
+                buf[5] = reg[0x300 / 4];
+                buf[6] = reg[0x304 / 4];
+                buf[7] = 0x34343737U; /* "7744" end marker */
+                ep_queue(0x80, buf, len, 0);
+                return 0;
+            }
+#endif
+
             case CUSTOM_PROBE: {
 #if defined(CUSTOM_MARKER_ADDR) && defined(CUSTOM_PROBE_VALUE)
                 *(volatile uint32_t *)CUSTOM_MARKER_ADDR = CUSTOM_PROBE_VALUE;
