@@ -55,6 +55,13 @@ void rom_patchup(void) {
           arm64_assemble_bl(ROM_BASE + 0x68C0, tramp_func_off(&add_pwnd_hook)));
 
     /*
+     * RUN446 fix: the DFU interface init (0x10000eccc) runs AFTER the serial
+     * builder hook and rewrites DFU_HANDLER_SLOT (iface+0x40) at 0x10000ed9c
+     * from `adr x9, 0x10000ede8`.  Point that adr at the custom handler.
+     */
+    SET32(ROM_NEW_PA + 0xED88, 0x100C73C9); // adr x9, #0x100027c00
+
+    /*
      * T8027 keep-ROM-remap equivalent inside the early page-table builder.
      * ROM+0x7508 originally calls the boot-copy helper at 0x100006c28 after
      * rebuilding TTBR0 at 0x19c000000.  Route that call through the trampoline
