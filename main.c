@@ -93,6 +93,40 @@ static void run446_demote_check(void) {
 }
 #endif
 
+#if USBLITER8_PASSTHROUGH
+#include "passthrough.h"
+int device_identify(uint16_t *cpid, bool *pwnd);
+#include "ringlog.h"
+
+extern volatile uint64_t pt_gone_since_us;
+
+__attribute__((noreturn))
+static void idle_forever(void) {
+    while (1) {
+        sleep_ms(1000);
+        uint64_t since = pt_gone_since_us;
+        if (since && time_us_64() - since > 420ull * 1000 * 1000) {
+            // core1 may be stuck in a host transfer; hand the board to picotool
+            reset_usb_boot(0, 0);
+        }
+    }
+}
+
+__attribute__((noreturn))
+static void go_passthrough(void) {
+    printf("\nPASSTHROUGH: exposing the device on the board's USB-C port\n");
+    usb_bus_start(passthrough_run, NULL);
+    idle_forever();
+}
+
+__attribute__((noreturn))
+static void go_status(void) {
+    printf("\nSTATUS: exploit failed, status device only (log + BOOTSEL)\n");
+    usb_bus_start(status_run, NULL);
+    idle_forever();
+}
+#endif
+
 __attribute__((noreturn))
 void do_auto(void) {
     while (true) {
@@ -111,6 +145,22 @@ void do_auto(void) {
          * UPDATE: same behavior for already PWNED devices
          */
         if (ret == -2) {
+#if USBLITER8_PASSTHROUGH
+            // exploit_run's own identify said "no DFU" or "already PWNED".
+            // Only now ask why, so a fresh DFU sees exactly the original
+            // request sequence before the exploit (RUN449/451/452 failed
+            // with an extra identify in front).
+            {
+                uint16_t cpid = 0; bool pwnd = false;
+                usb_bus_reset_open_ep0();
+                int idr = device_identify(&cpid, &pwnd);
+                printf("PASSTHROUGH_CHECK identify=%d cpid=0x%04x pwnd=%d\n", idr, cpid, (int)pwnd);
+                if ((idr == 0 && pwnd) || idr == -1) {
+                    // pwned DFU, or an Apple non-DFU device (iBSS recovery)
+                    go_passthrough();
+                }
+            }
+#endif
             sleep_ms(CONNECTION_FAIL_SLEEP_MS);
             usb_bus_reset_open_ep0();
             continue;
@@ -118,7 +168,11 @@ void do_auto(void) {
 
         /* no-go failure, bailing */
         if (ret != 0) {
+#if USBLITER8_PASSTHROUGH
+            go_status();
+#else
             fatal_failure();
+#endif
         }
 
         /* it all went well then */
@@ -127,6 +181,9 @@ void do_auto(void) {
 
 #if USBLITER8_RUN446_DEMOTE_CHECK
     run446_demote_check();
+#endif
+#if USBLITER8_PASSTHROUGH
+    go_passthrough();
 #endif
 
 #if WITH_AUTO_REBOOT
@@ -243,6 +300,9 @@ int main(void) {
     led_set_state(LED_STATE_BOOTING);
 
     stdio_init_all();
+#if USBLITER8_PASSTHROUGH
+    ringlog_init();
+#endif
 
     // this delay being long enough, seems to have
     // a HUGE impact on the exploit reliability

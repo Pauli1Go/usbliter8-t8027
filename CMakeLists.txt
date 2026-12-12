@@ -22,6 +22,18 @@ if (NOT DEFINED USBLITER8_ENABLE_SHELL)
     )
 endif()
 
+if (NOT DEFINED USBLITER8_RUN446_DEMOTE_CHECK)
+    set(USBLITER8_RUN446_DEMOTE_CHECK 1)
+endif()
+
+if (NOT DEFINED REDISCOVER_ATTEMPTS)
+    set(REDISCOVER_ATTEMPTS 10)
+endif()
+
+if (NOT DEFINED USBLITER8_PASSTHROUGH)
+    set(USBLITER8_PASSTHROUGH 0)
+endif()
+
 if (NOT DEFINED USBLITER8_RP2350_SYS_KHZ)
     set(USBLITER8_RP2350_SYS_KHZ 264000)
 endif()
@@ -102,7 +114,8 @@ target_compile_definitions(usbliter8 PRIVATE
     PICO_PRINTF_SUPPORT_PTRDIFF_T=0
     USBLITER8_RP2350_SYS_KHZ=${USBLITER8_RP2350_SYS_KHZ}
     USBLITER8_WRAPPER_VBUS=1
-    USBLITER8_RUN446_DEMOTE_CHECK=1
+    USBLITER8_RUN446_DEMOTE_CHECK=${USBLITER8_RUN446_DEMOTE_CHECK}
+    REDISCOVER_ATTEMPTS=${REDISCOVER_ATTEMPTS}
     T8027_ENABLE_SUPPORT=1
     T8027_CONTEXT_REPAIR_DELAY_US=${T8027_CONTEXT_REPAIR_DELAY_US}
     T8027_CONTEXT_FIRST_ACKS=${T8027_CONTEXT_FIRST_ACKS}
@@ -120,7 +133,17 @@ target_compile_definitions(usbliter8 PRIVATE
 )
 
 pico_enable_stdio_uart(usbliter8 0)
-pico_enable_stdio_usb(usbliter8 1)
+if (USBLITER8_PASSTHROUGH)
+    # TinyUSB device is the passthrough (germin8); printf goes to ringlog
+    pico_enable_stdio_usb(usbliter8 0)
+    target_sources(usbliter8 PRIVATE passthrough.c ringlog.c)
+    target_include_directories(usbliter8 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(usbliter8 tinyusb_device)
+    target_compile_definitions(usbliter8 PRIVATE USBLITER8_PASSTHROUGH=1)
+else()
+    pico_enable_stdio_usb(usbliter8 1)
+    target_compile_definitions(usbliter8 PRIVATE USBLITER8_PASSTHROUGH=0)
+endif()
 
 add_subdirectory(pio_usb)
 

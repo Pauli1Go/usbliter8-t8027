@@ -107,3 +107,10 @@ int usb_bus_execute(usb_executee_t func, void *ctx, uint64_t timeout) {
 
     return _usb_task_execute_cmd(USB_CMD_EXECUTE_FUNC, timeout);
 }
+
+// Hands func to core1 without waiting for it (passthrough/status run forever)
+void usb_bus_start(usb_executee_t func, void *ctx) {
+    usb_exec_ctx.func = func;
+    usb_exec_ctx.ctx = ctx;
+    multicore_fifo_push_blocking(USB_CMD_EXECUTE_FUNC);
+}

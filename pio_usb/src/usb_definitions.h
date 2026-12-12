@@ -39,12 +39,12 @@ typedef enum {
 
 typedef struct {
   uint8_t *tx_address;
-  uint8_t tx_length;
+  uint16_t tx_length; // germin8: control OUT data can be over 255 bytes
 } packet_info_t;
 
 typedef struct {
   volatile uint8_t data_in_num;
-  volatile uint16_t buffer_idx;
+  volatile uint16_t buffer_idx; // germin8: bytes the IN data stage got
   volatile uint8_t *rx_buffer;
   volatile packet_info_t setup_packet;
   volatile packet_info_t out_data_packet;

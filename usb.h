@@ -10,3 +10,6 @@ int  usb_bus_reset_open_ep0(void);
 typedef int (*usb_executee_t)(bus_t *b, void *ctx);
 
 int usb_bus_execute(usb_executee_t func, void *ctx, uint64_t timeout);
+
+// Hands func to core1 without waiting for it
+void usb_bus_start(usb_executee_t func, void *ctx);
